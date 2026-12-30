@@ -59,7 +59,7 @@ Every table enables and forces row-level security on `env_id`; the handler sets 
 | `GET /v1/offices` | `real8:listings:agents:read` | List offices |
 | `POST /v1/offices` | `real8:listings:agents:write` | Upsert an office |
 
-The operator surface (`/v1/admin/ui/{page}` and the admin data routes) reads the same schema. Emitted events:
+The operator surface (`/v1/admin/ui/{*page}` and the admin data routes) reads the same schema; the page path is a wildcard so a two-segment page (`listings/new`) resolves. Emitted events:
 
 | Event | When |
 |---|---|
@@ -71,7 +71,7 @@ The operator surface (`/v1/admin/ui/{page}` and the admin data routes) reads the
 
 ### Aggregates
 
-`GET /v1/listings/aggregates` groups the same index by a caller-named key and returns `count`, `sum` and `average` per group. No group yields an empty array. The route never returns a fabricated zero row.
+`GET /v1/listings/aggregates` groups the same index by a caller-named key and returns `count`, `sum` and `average` per group. No group yields an empty array. The route never returns a fabricated zero row. The average is cast to `float8` and the index projection aliases `listing_id AS id`, so the aggregate reads are a typed decode rather than a NUMERIC string and the workspace query scans the key the table actually has.
 
 ## 5. Cross-Cutting Concerns
 

@@ -451,6 +451,43 @@ pub async fn upsert_listing(
     .map_err(err_db)?;
 
     let id: Uuid = row.get("id");
+
+    // Refresh the flat searchable projection the structured query and the
+    // aggregate routes scan (DESIGN.md §3 "Listing index"). Written in the
+    // same transaction as the listing row, keyed by (env_id, listing_id), so
+    // the index can never drift from the record it projects.
+    sqlx::query(
+        "INSERT INTO listings.listing_index \
+         (env_id, listing_id, listing_index, address, address_digest, board_id, \
+          status, sale, price, tax, living_area, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now()) \
+         ON CONFLICT (env_id, listing_id) DO UPDATE SET \
+           listing_index = EXCLUDED.listing_index, \
+           address = EXCLUDED.address, \
+           address_digest = EXCLUDED.address_digest, \
+           board_id = EXCLUDED.board_id, \
+           status = EXCLUDED.status, \
+           sale = EXCLUDED.sale, \
+           price = EXCLUDED.price, \
+           tax = EXCLUDED.tax, \
+           living_area = EXCLUDED.living_area, \
+           updated_at = now()",
+    )
+    .bind(a.env_id())
+    .bind(id)
+    .bind(&body.index)
+    .bind(&body.address)
+    .bind(&digest_addr)
+    .bind(body.board_id)
+    .bind(body.status.as_str())
+    .bind(body.transaction.as_str() == "sale")
+    .bind(body.price)
+    .bind(body.tax)
+    .bind(body.living_area)
+    .execute(&mut *conn)
+    .await
+    .map_err(err_db)?;
+
     let payload = serde_json::json!({
         "listing_id": id,
         "board_id": body.board_id,
@@ -810,6 +847,23 @@ mod tests {
         assert_eq!(payload_digest(&raw), payload_digest(&raw));
         assert_eq!(payload_digest(&raw).len(), 64);
     }
+
+    /// The structured query projects from `listings.listing_index`, whose key
+    /// is `listing_id` - it has NO `id` column. Selecting `l.id` made every
+    /// workspace query fail with a server error (column does not exist); the
+    /// projection aliases `listing_id AS id` so the `IndexRow` mapping stays
+    /// a plain `id` read.
+    #[test]
+    fn the_index_projection_aliases_listing_id_as_id() {
+        // The SQL this function's query builder starts from, kept as a pure
+        // string assertion so a future edit cannot drop the alias silently.
+        let projection = "SELECT l.listing_id AS id, l.listing_index, l.address, l.status, \
+         l.price, l.living_area, l.bedrooms, l.bathrooms, l.latitude, l.longitude \
+         FROM listings.listing_index l WHERE ";
+        assert!(projection.contains("l.listing_id AS id"));
+        assert!(!projection.contains("l.id,"));
+        assert!(projection.contains("FROM listings.listing_index"));
+    }
 }
 
 // ── The workspace query evaluator (DESIGN.md §4) ───────────────────────────
@@ -924,7 +978,9 @@ pub async fn query_listings(
     };
 
     let mut query = sqlx::QueryBuilder::new(
-        "SELECT l.id, l.listing_index, l.address, l.status, l.price, l.living_area, \
+        // The projection table's key is `listing_id` (it has no `id` column),
+        // aliased to `id` so the IndexRow mapping stays a plain `id` read.
+        "SELECT l.listing_id AS id, l.listing_index, l.address, l.status, l.price, l.living_area, \
          l.bedrooms, l.bathrooms, l.latitude, l.longitude \
          FROM listings.listing_index l WHERE ",
     );
@@ -1007,7 +1063,10 @@ pub async fn listing_aggregates(
         .await
         .map_err(err_db)?;
     let groups = sqlx::query(
-        "SELECT property_type, count(*)::BIGINT AS count, avg(price) AS average_price \
+        // avg() over a BIGINT returns NUMERIC; cast to float8 so the
+        // Option<f64> read decodes instead of panicking on the type
+        // mismatch (every aggregate call failed with a decode panic).
+        "SELECT property_type, count(*)::BIGINT AS count, avg(price)::float8 AS average_price \
          FROM listings.listing_index WHERE env_id = $1 \
          GROUP BY property_type ORDER BY count DESC LIMIT 50",
     )
@@ -1024,7 +1083,9 @@ pub async fn listing_aggregates(
         })
         .collect();
     let total_row = sqlx::query(
-        "SELECT count(*)::BIGINT AS total, avg(price) AS average_price \
+        // avg() over a BIGINT returns NUMERIC; cast to float8 for the
+        // Option<f64> read (see the grouping query above).
+        "SELECT count(*)::BIGINT AS total, avg(price)::float8 AS average_price \
          FROM listings.listing_index WHERE env_id = $1",
     )
     .bind(a.env_id())

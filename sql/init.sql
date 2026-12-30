@@ -94,6 +94,7 @@ CREATE INDEX IF NOT EXISTS idx_listing_index_geo
     ON listings.listing_index (env_id, latitude, longitude);
 ALTER TABLE listings.listing_index ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings.listing_index FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS listings_listing_index_tenant ON listings.listing_index;
 CREATE POLICY listings_listing_index_tenant ON listings.listing_index
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id())
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
@@ -126,21 +127,25 @@ CREATE TABLE IF NOT EXISTS listings.listing_photos (
 
 ALTER TABLE listings.listings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings.listings FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS listings_listings_tenant ON listings.listings;
 CREATE POLICY listings_listings_tenant ON listings.listings
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id())
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
 ALTER TABLE listings.agents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings.agents FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS listings_agents_tenant ON listings.agents;
 CREATE POLICY listings_agents_tenant ON listings.agents
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id())
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
 ALTER TABLE listings.offices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings.offices FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS listings_offices_tenant ON listings.offices;
 CREATE POLICY listings_offices_tenant ON listings.offices
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id())
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
 ALTER TABLE listings.listing_photos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings.listing_photos FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS listings_listing_photos_tenant ON listings.listing_photos;
 CREATE POLICY listings_listing_photos_tenant ON listings.listing_photos
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id())
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
@@ -166,10 +171,13 @@ CREATE INDEX IF NOT EXISTS idx_listings_outbox_unrelayed
     ON listings.outbox (created_at) WHERE relayed = false;
 ALTER TABLE listings.outbox ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings.outbox FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS listings_outbox_select ON listings.outbox;
 CREATE POLICY listings_outbox_select ON listings.outbox FOR SELECT
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
+DROP POLICY IF EXISTS listings_outbox_insert ON listings.outbox;
 CREATE POLICY listings_outbox_insert ON listings.outbox FOR INSERT
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
+DROP POLICY IF EXISTS listings_outbox_update ON listings.outbox;
 CREATE POLICY listings_outbox_update ON listings.outbox FOR UPDATE
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id());
 
@@ -206,6 +214,7 @@ CREATE INDEX IF NOT EXISTS idx_listings_audit_journal_unpushed
     ON listings.audit_journal (created_at) WHERE pushed = false;
 ALTER TABLE listings.audit_journal ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings.audit_journal FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS listings_audit_journal_dml ON listings.audit_journal;
 CREATE POLICY listings_audit_journal_dml ON listings.audit_journal
     USING (sentin8_context_initialized() AND env_id = sentin8_current_env_id())
     WITH CHECK (sentin8_context_initialized() AND env_id = sentin8_current_env_id());

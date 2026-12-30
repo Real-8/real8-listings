@@ -12,8 +12,9 @@ use axum::Json;
 use sentin8::sdui::page::{AdminPage, AdminUiPage};
 use sentin8::sdui::response::AdminUiResponse;
 use sentin8::sdui::widget::{
-    FormFieldType, FormMethod, SduiWidget, TextAlign, WidgetCard, WidgetDataTable,
-    WidgetDataTableColumn, WidgetForm, WidgetFormField, WidgetText, WidgetTextType,
+    FormFieldOption, FormFieldType, FormMethod, SduiWidget, TextAlign, WidgetCard,
+    WidgetDataTable, WidgetDataTableColumn, WidgetForm, WidgetFormField, WidgetText,
+    WidgetTextType,
 };
 use sqlx::Row;
 use uuid::Uuid;
@@ -143,6 +144,62 @@ fn form_field(
     }
 }
 
+/// A form field carrying select options.
+fn form_field_with_options(
+    key: &str,
+    label: &str,
+    field_type: FormFieldType,
+    required: bool,
+    placeholder: Option<&str>,
+    help_text: Option<&str>,
+    options: Vec<FormFieldOption>,
+) -> WidgetFormField {
+    WidgetFormField {
+        options: Some(options),
+        ..form_field(key, label, field_type, required, placeholder, help_text)
+    }
+}
+
+/// The transaction kinds a listing may declare (`DESIGN.md` §3).
+fn transaction_options() -> Vec<FormFieldOption> {
+    vec![
+        FormFieldOption {
+            value: "sale".into(),
+            label: "Sale".into(),
+        },
+        FormFieldOption {
+            value: "lease".into(),
+            label: "Lease".into(),
+        },
+    ]
+}
+
+/// The lifecycle statuses a listing may carry (`DESIGN.md` §3).
+fn status_options() -> Vec<FormFieldOption> {
+    vec![
+        FormFieldOption {
+            value: "active".into(),
+            label: "Active".into(),
+        },
+        FormFieldOption {
+            value: "closed".into(),
+            label: "Closed".into(),
+        },
+        FormFieldOption {
+            value: "suspended".into(),
+            label: "Suspended".into(),
+        },
+        FormFieldOption {
+            value: "terminated".into(),
+            label: "Terminated".into(),
+        },
+        FormFieldOption {
+            value: "expired".into(),
+            label: "Expired".into(),
+        },
+    ]
+}
+
 /// Resolve one admin page definition, or `None` for an unknown route.
 ///
 /// Pure: no state, no authentication. The handler authorizes and then calls
@@ -221,21 +278,23 @@ pub fn page_definition(page: &str) -> Option<AdminUiPage> {
                             Some("T1001"),
                             None,
                         ),
-                        form_field(
+                        form_field_with_options(
                             "transaction",
                             "Transaction",
                             FormFieldType::Select,
                             true,
                             Some("sale"),
                             Some("sale or lease"),
+                            transaction_options(),
                         ),
-                        form_field(
+                        form_field_with_options(
                             "status",
                             "Status",
                             FormFieldType::Select,
                             true,
                             Some("active"),
                             Some("active, closed, suspended, terminated or expired"),
+                            status_options(),
                         ),
                         form_field(
                             "address",
